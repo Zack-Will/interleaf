@@ -25,6 +25,7 @@ import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLim
 import { expressify } from '@overleaf/promise-utils'
 import { createMcpServer } from './McpTools.mjs'
 import { createUploadHandler } from './UploadController.mjs'
+import { methodNotAllowed } from './MethodNotAllowed.mjs'
 
 const uploadRateLimiter = new RateLimiter('mcp-upload', {
   points: 60,
@@ -82,8 +83,8 @@ const McpModule = {
         resourceMetadataUrl: resourceMetadataUrl(Settings.siteUrl),
       })
       publicApiRouter.post('/mcp', middleware, handle)
-      publicApiRouter.get('/mcp', middleware, handle)
-      publicApiRouter.delete('/mcp', middleware, handle)
+      publicApiRouter.get('/mcp', middleware, methodNotAllowed)
+      publicApiRouter.delete('/mcp', middleware, methodNotAllowed)
       publicApiRouter.put(
         '/mcp/uploads',
         RateLimiterMiddleware.rateLimit(uploadRateLimiter, { ipOnly: true }),
