@@ -272,6 +272,26 @@ describe('MCP comment tools', () => {
     expect(result.content[0].text).toContain('2 open comments in 2 files')
   })
 
+  // Gemini CLI and Antigravity read only the text content; the thread bodies
+  // must reach them there, not just the counts in the summary.
+  it('carries the comment bodies in the text channel too', async () => {
+    const { server } = setup()
+    const listed = await server._registeredTools.list_comments.handler({
+      project: projectId,
+      path: 'main.tex',
+    })
+    expect(listed.content).toHaveLength(2)
+    expect(listed.content[0].text).toContain('2 comments')
+    expect(JSON.parse(listed.content[1].text)).toEqual(listed.structuredContent)
+    expect(listed.content[1].text).toContain('Tighten this')
+
+    const queue = await server._registeredTools.get_review_queue.handler({
+      project: projectId,
+    })
+    expect(JSON.parse(queue.content[1].text)).toEqual(queue.structuredContent)
+    expect(queue.content[1].text).toContain('Tighten this')
+  })
+
   it('clamps the context window at the edges of a document', async () => {
     const { server } = setup()
     const result = await server._registeredTools.get_review_queue.handler({

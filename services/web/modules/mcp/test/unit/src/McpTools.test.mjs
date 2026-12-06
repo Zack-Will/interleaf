@@ -159,6 +159,9 @@ describe('MCP tools', () => {
     })
     expect(services.ProjectRef.parse).toHaveBeenCalled()
     expect(result.structuredContent.content).toContain('two')
+    // The text already holds every line; no JSON copy doubles it.
+    expect(result.content).toHaveLength(1)
+    expect(result.content[0].text).toContain('2: two')
   })
 
   it('returns permission denial payload', async () => {

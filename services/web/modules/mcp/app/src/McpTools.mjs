@@ -361,10 +361,24 @@ function summaryText(data) {
   return 'Operation completed'
 }
 
-const textResult = (data, text = summaryText(data)) => ({
-  content: [{ type: 'text', text }],
-  structuredContent: normalizeStructuredContent(data),
-})
+// Clients differ in which channel they read.  Claude's clients show
+// structuredContent, but others (Gemini CLI, Antigravity) hand the model only
+// the text content, so a summary like "2 comments" is all they ever see.  The
+// MCP spec asks a tool that returns structured content to also return it
+// serialized in a text block, so the text channel carries the summary and
+// then the full JSON.  `complete` marks a summary that already holds every
+// fact (read_file prints the whole text), where the JSON would only double it.
+const textResult = (
+  data,
+  text = summaryText(data),
+  { complete = false } = {}
+) => {
+  const structuredContent = normalizeStructuredContent(data)
+  const content = [{ type: 'text', text }]
+  if (!complete)
+    content.push({ type: 'text', text: JSON.stringify(structuredContent) })
+  return { content, structuredContent }
+}
 
 // Every write tool names the version it left the project at `project_version`,
 // the name base_version is compared against.  WriteService calls it `version`,
@@ -1283,10 +1297,10 @@ export function registerTools(
   // which stops working once two tools answer with the same shape.  The
   // suggestion tools say which sentence they want instead of adding more
   // guesswork to that chain.
-  const runSummarised = async (summarise, fn, next) => {
+  const runSummarised = async (summarise, fn, next, options) => {
     try {
       const data = await fn()
-      return textResult(data, summarise(data))
+      return textResult(data, summarise(data), options)
     } catch (error) {
       return errorResult(error, next)
     }
@@ -1473,34 +1487,39 @@ export function registerTools(
       include_suggestions: z.boolean().optional(),
     },
     async ({ project, path, start_line, end_line, include_suggestions }) =>
-      runSummarised(readFileSummary, async () => {
-        const id = await projectIdOf(project)
-        await access(services, req, id)
-        const document = await services.SnapshotService.readDoc(id, path, {})
-        const changes = document.ranges?.changes || []
-        const allLines = include_suggestions
-          ? document.lines
-          : withoutSuggestions(document.lines, changes)
-        const from = Math.max(1, start_line ?? 1)
-        const to = Math.min(allLines.length, end_line ?? allLines.length)
-        const content = allLines
-          .slice(from - 1, to)
-          .map((line, index) => `${from + index}: ${line}`)
-          .join('\n')
-        const latest = await services.VersionService.getLatestVersion(id)
-        return {
-          path: document.path,
-          content,
-          project_version: latest.version,
-          doc_version: document.docVersion,
-          sha256: document.sha256,
-          total_lines: allLines.length,
-          pending_suggestions: changes.length,
-          ...(include_suggestions
-            ? { suggestions: pendingSuggestions(document.lines, changes) }
-            : {}),
-        }
-      })
+      runSummarised(
+        readFileSummary,
+        async () => {
+          const id = await projectIdOf(project)
+          await access(services, req, id)
+          const document = await services.SnapshotService.readDoc(id, path, {})
+          const changes = document.ranges?.changes || []
+          const allLines = include_suggestions
+            ? document.lines
+            : withoutSuggestions(document.lines, changes)
+          const from = Math.max(1, start_line ?? 1)
+          const to = Math.min(allLines.length, end_line ?? allLines.length)
+          const content = allLines
+            .slice(from - 1, to)
+            .map((line, index) => `${from + index}: ${line}`)
+            .join('\n')
+          const latest = await services.VersionService.getLatestVersion(id)
+          return {
+            path: document.path,
+            content,
+            project_version: latest.version,
+            doc_version: document.docVersion,
+            sha256: document.sha256,
+            total_lines: allLines.length,
+            pending_suggestions: changes.length,
+            ...(include_suggestions
+              ? { suggestions: pendingSuggestions(document.lines, changes) }
+              : {}),
+          }
+        },
+        undefined,
+        { complete: true }
+      )
   )
 
   server.tool(
