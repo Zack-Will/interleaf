@@ -3,6 +3,26 @@
 Changes to Interleaf's own modules (`project-sync`, `mcp`, `oauth`, `review`,
 `git-bridge`, `github-backup`, `live-preview`). Upstream Overleaf changes are not listed here.
 
+## 0.3.4 (2026-12-06)
+
+Images: `ghcr.io/<owner>/interleaf:6.3.5`, `ghcr.io/<owner>/git-bridge:6.3.5`,
+on the same `interleaf-base:6.3.1`. No database migrations. Upgrading is a
+change of `config/version` after the usual backup.
+
+### Fixed
+
+- MCP clients that read only a tool result's text content (Gemini CLI,
+  Antigravity) saw just a summary such as "2 comments; 9 resolved hidden" and
+  could never read the comments themselves, nor the entries of
+  `list_projects`, `list_history`, `get_outline` and the other list tools.
+  Every result now carries its summary and then the structured result as JSON
+  in a second text block, as the MCP spec recommends. `read_file` already
+  prints every line and keeps a single block.
+- `GET` and `DELETE /mcp` answer 405. The stateless endpoint used to open an
+  SSE stream on `GET` that never carried an event, so Streamable HTTP clients
+  that open the listening stream while connecting (Antigravity CLI) could hang,
+  and each such request leaked a server and transport.
+
 ## 0.3.3 (2026-11-14)
 
 Images: `ghcr.io/<owner>/interleaf:6.3.4`, `ghcr.io/<owner>/git-bridge:6.3.4`,
